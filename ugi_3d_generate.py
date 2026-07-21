@@ -5,6 +5,10 @@ Uses RDKit to generate real 3D conformers (ETKDG embedding + MMFF94
 optimization) for the four components and the Ugi product, then writes
 a self-contained three.js HTML animation with those coordinates.
 
+three.js r128 is inlined into the output from the vendored three.min.js
+next to this script (falling back to the cdnjs copy if neither the file
+nor the network is available), so the HTML works fully offline.
+
 Run in Claude Code:
     pip install rdkit
     python ugi_3d_generate.py
@@ -14,6 +18,8 @@ Output: ugi_reaction_3d_accurate.html
 """
 
 import json
+from pathlib import Path
+from urllib.request import urlopen
 from rdkit import Chem
 from rdkit.Chem import AllChem
 
@@ -251,6 +257,20 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;
 """
 
 html = HTML.replace("__DATA__", json.dumps(data)).replace("__LABELS__", json.dumps(labels))
+
+CDN_TAG = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
+three_path = Path(__file__).with_name("three.min.js")
+if three_path.exists():
+    html = html.replace(CDN_TAG, "<script>\n" + three_path.read_text(encoding="utf-8") + "\n</script>")
+    print("Inlined three.js from local three.min.js (offline-capable output).")
+else:
+    try:
+        src = urlopen("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js").read().decode("utf-8")
+        html = html.replace(CDN_TAG, "<script>\n" + src + "\n</script>")
+        print("Inlined three.js downloaded from cdnjs (offline-capable output).")
+    except Exception as e:
+        print(f"Could not inline three.js ({e}); output keeps the CDN <script> tag.")
+
 out = "ugi_reaction_3d_accurate.html"
 with open(out, "w", encoding="utf-8") as f:
     f.write(html)
